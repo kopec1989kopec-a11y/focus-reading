@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Фокус-чтение — тренажёр</title>
+<style>
+  :root{
+    --bg:#0d1014; --panel:#151a22; --panel2:#1b2230; --line:#273042;
+    --ink:#e9eef5; --dim:#8793a6; --accent:#5ee0c0; --warn:#ffcc66; --bad:#ff6b6b;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    display:flex; align-items:center; justify-content:center;
+    overflow:hidden;
+  }
+  #app{width:100%; max-width:960px; height:100%; padding:16px; display:flex; flex-direction:column;}
+  .screen{display:none; flex:1; min-height:0; flex-direction:column; gap:14px;}
+  .screen.on{display:flex}
+
+  h1{font-size:22px; margin:0 0 2px; font-weight:700; letter-spacing:.2px}
+  .sub{color:var(--dim); font-size:14px; line-height:1.45}
+
+  .card{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px}
+
+  .texts{display:grid; gap:10px}
+  .text-item{
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:12px 14px; cursor:pointer; display:flex; align-items:center; gap:12px;
+  }
+  .text-item.sel{border-color:var(--accent); background:var(--panel2)}
+  .text-item .t{font-weight:600; font-size:16px}
+  .text-item .m{color:var(--dim); font-size:12.5px; margin-top:3px}
+  .text-item .dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--line);flex:0 0 auto}
+  .text-item.sel .dot{background:var(--accent); border-color:var(--accent)}
+
+  .row{display:flex; align-items:center; gap:12px}
+  .row .lb{font-size:13px; color:var(--dim); min-width:88px}
+  input[type=range]{flex:1; accent-color:var(--accent); height:26px}
+  .wpmval{font-variant-numeric:tabular-nums; font-weight:700; font-size:20px; min-width:88px; text-align:right}
+  .wpmval small{display:block; font-size:11px; color:var(--dim); font-weight:400}
+
+  .chips{display:flex; gap:6px; flex-wrap:wrap}
+  .chip{
+    border:1px solid var(--line); background:var(--panel2); color:var(--ink);
+    border-radius:999px; padding:7px 13px; font-size:13px; cursor:pointer; font-variant-numeric:tabular-nums;
+  }
+  .chip.on{background:var(--accent); color:#08221c; border-color:var(--accent); font-weight:700}
+  .chip.mini{padding:6px 11px; font-size:12.5px}
+
+  .toggle{display:flex; align-items:center; gap:10px; cursor:pointer; font-size:14px; color:var(--ink)}
+  .toggle input{width:0;height:0;position:absolute;opacity:0}
+  .sw{width:42px;height:24px;border-radius:999px;background:#2a3344;position:relative;flex:0 0 auto;transition:.15s}
+  .sw:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#8ea0bb;transition:.15s}
+  .toggle input:checked + .sw{background:var(--accent)}
+  .toggle input:checked + .sw:after{left:21px;background:#08221c}
+
+  .btn{
+    background:var(--accent); color:#08221c; border:none; border-radius:12px;
+    padding:15px 22px; font-size:17px; font-weight:700; cursor:pointer; width:100%;
+    letter-spacing:.2px;
+  }
+  .btn.ghost{background:transparent; color:var(--ink); border:1px solid var(--line); font-weight:600}
+  .btn:disabled{opacity:.45; cursor:default}
+  .grow{flex:1}
+  .footer{margin-top:auto; display:grid; gap:10px; padding-top:4px}
+
+  textarea{
+    width:100%; min-height:110px; resize:vertical; background:var(--panel2);
+    border:1px solid var(--line); border-radius:12px; color:var(--ink); padding:12px;
+    font-size:15px; line-height:1.45; font-family:inherit;
+  }
+
+  /* ---- reading ---- */
+  #scr-read{padding:0}
+  .topbar{display:flex; align-items:center; gap:10px; font-size:12.5px; color:var(--dim); padding-top:6px}
+  .bar{flex:1; height:4px; background:#1e2633; border-radius:99px; overflow:hidden}
+  .bar i{display:block; height:100%; width:0; background:var(--accent); transition:width .08s linear}
+  .stagewrap{flex:1; min-height:0; display:flex; align-items:center; justify-content:center; position:relative; cursor:pointer}
+  #stage{
+    display:flex; justify-content:center; align-items:center; width:100%;
+    font-size:clamp(38px, 8.5vw, 92px); line-height:1.05; font-weight:600;
+    letter-spacing:.2px; user-select:none;
+  }
+  #stage .l{width:50%; text-align:right; white-space:pre}
+  #stage .r{width:50%; text-align:left; white-space:pre}
+  #stage .whole{display:block; width:100%; text-align:center; padding:0 6px}
+  #stage.sz2{font-size:clamp(30px, 6.4vw, 68px)}
+  #stage.sz3{font-size:clamp(24px, 5vw, 52px)}
+  #stage.sz4{font-size:clamp(18px, 3.8vw, 40px)}
+  #stage.dim{opacity:.97}
+
+  .pivot{
+    position:absolute; left:50%; top:50%; width:1px; height:120%; background:transparent;
+    pointer-events:none;
+  }
+  .pivot:before,.pivot:after{
+    content:""; position:absolute; left:-9px; width:18px; height:2px; background:rgba(94,224,192,.35);
+  }
+  .pivot:before{top:calc(50% - 0.62em)}
+  .pivot:after{top:calc(50% + 0.62em)}
+  .hint{position:absolute; bottom:8px; width:100%; text-align:center; font-size:12px; color:#5b6980}
+
+  .countdown{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:72px; font-weight:800; color:var(--accent)}
+  .pill{background:var(--panel2); border:1px solid var(--line); border-radius:999px; padding:6px 12px; font-size:12.5px; color:var(--dim)}
+
+  /* ---- quiz ---- */
+  .q{background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:13px 14px; margin-bottom:10px}
+  .q .qt{font-size:15px; font-weight:600; margin-bottom:9px; line-height:1.35}
+  .opt{display:flex; gap:10px; align-items:flex-start; padding:9px 10px; border-radius:10px; cursor:pointer; font-size:14px; line-height:1.35}
+  .opt:hover{background:var(--panel2)}
+  .opt input{margin-top:3px; accent-color:var(--accent); width:16px; height:16px; flex:0 0 auto}
+  .opt.right{background:rgba(94,224,192,.12); border:1px solid rgba(94,224,192,.4)}
+  .opt.wrong{background:rgba(255,107,107,.1); border:1px solid rgba(255,107,107,.4)}
+
+  .big{font-size:44px; font-weight:800; font-variant-numeric:tabular-nums; line-height:1}
+  .kpi{display:grid; grid-template-columns:1fr 1fr; gap:10px}
+  .kpi .card{padding:12px}
+  .kpi .lbl{font-size:12px; color:var(--dim); margin-bottom:5px}
+  .kpi .v{font-size:26px; font-weight:800; font-variant-numeric:tabular-nums}
+  .verdict{font-size:15px; line-height:1.45; padding:12px 14px; border-radius:12px}
+  .verdict.ok{background:rgba(94,224,192,.12); border:1px solid rgba(94,224,192,.4)}
+  .verdict.no{background:rgba(255,204,102,.1); border:1px solid rgba(255,204,102,.35)}
+  .hist{font-size:12.5px; color:var(--dim); line-height:1.5; max-height:90px; overflow:auto}
+  .scroll{overflow:auto; min-height:0}
+  @media (min-height:560px){ .footer{padding-top:6px} }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- ================= SETUP ================= -->
+  <section id="scr-setup" class="screen on">
+    <div>
+      <h1>Фокус-чтение</h1>
+      <div class="sub">Слова вспыхивают в одной точке. Глаз не бегает по строке — только взгляд на центр и понимание. После текста — три вопроса: скорость засчитывается, только если ты понял.</div>
+    </div>
+
+    <div class="scroll grow" style="display:flex; flex-direction:column; gap:12px;">
+
+      <div>
+        <div class="sub" style="margin-bottom:8px">Текст</div>
+        <div class="texts" id="textList"></div>
+      </div>
+
+      <div class="card" style="display:grid; gap:12px">
+        <div class="row">
+          <div class="lb">Скорость</div>
+          <input id="wpm" type="range" min="200" max="1500" step="25" value="400">
+          <div class="wpmval"><span id="wpmVal">400</span><small>слов/мин</small></div>
+        </div>
+        <div class="chips" id="wpmPresets"></div>
+
+        <div class="row">
+          <div class="lb">Подача</div>
+          <div class="chips" id="chunkChips">
+            <div class="chip mini on" data-chunk="1">1 слово</div>
+            <div class="chip mini" data-chunk="2">2 слова</div>
+            <div class="chip mini" data-chunk="3">3 слова</div>
+            <div class="chip mini" data-chunk="0">фразами</div>
+          </div>
+        </div>
+
+        <label class="toggle"><input type="checkbox" id="ramp"><span class="sw"></span><span>Разгон: +25 слов/мин каждые 20 слов</span></label>
+        <label class="toggle"><input type="checkbox" id="pivot" checked><span class="sw"></span><span>Оптическая точка в слове (буква на центре)</span></label>
+      </div>
+
+      <div class="card">
+        <div class="sub" style="margin-bottom:8px">Свой текст (без вопросов, понимание проверяешь сам)</div>
+        <textarea id="ownText" placeholder="Вставь любой текст…"></textarea>
+      </div>
+
+      <div id="bestBox" class="sub"></div>
+    </div>
+
+    <div class="footer">
+      <button class="btn" id="startBtn">Читать</button>
+    </div>
+  </section>
+
+  <!-- ================= READING ================= -->
+  <section id="scr-read" class="screen">
+    <div class="topbar">
+      <span id="pos">0 / 0</span>
+      <div class="bar"><i id="barFill"></i></div>
+      <span id="curSpeed" class="pill">400</span>
+    </div>
+    <div class="stagewrap" id="stageWrap">
+      <div class="pivot" id="pivotMark"></div>
+      <div id="stage"></div>
+      <div class="countdown" id="countdown" style="display:none"></div>
+      <div class="hint" id="hint">тап / пробел — пауза · Esc — выйти</div>
+    </div>
+  </section>
+
+  <!-- ================= QUIZ ================= -->
+  <section id="scr-quiz" class="screen">
+    <div>
+      <h1>Что ты понял</h1>
+      <div class="sub">Отвечай без возврата к тексту.</div>
+    </div>
+    <div class="scroll grow" id="quizBox"></div>
+    <div class="footer">
+      <button class="btn" id="checkBtn" disabled>Проверить</button>
+    </div>
+  </section>
+
+  <!-- ================= RESULT ================= -->
+  <section id="scr-result" class="screen">
+    <div class="scroll grow" style="display:flex; flex-direction:column; gap:12px;">
+      <h1 id="resTitle">Готово</h1>
+      <div class="kpi">
+        <div class="card"><div class="lbl">Фактическая скорость</div><div class="v" id="resWpm">—</div></div>
+        <div class="card"><div class="lbl">Понимание</div><div class="v" id="resPct">—</div></div>
+      </div>
+      <div class="verdict" id="resVerdict"></div>
+      <div class="card">
+        <div class="lbl" style="font-size:12px;color:var(--dim);margin-bottom:6px">История (скорость и понимание)</div>
+        <div class="hist" id="resHist"></div>
+      </div>
+    </div>
+    <div class="footer">
+      <button class="btn" id="againBtn">Ещё раз</button>
+      <button class="btn ghost" id="homeBtn">К настройкам</button>
+    </div>
+  </section>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------------- texts ---------------- */
+const TEXTS = [
+  {
+    id:'eye', title:'Как устроено чтение', tag:'теория',
+    text:`Когда человек читает, его взгляд не скользит плавно по строке. Глаз движется скачками: короткая остановка, прыжок вперёд, снова остановка. В среднем за секунду зрение успевает сделать около четырёх таких фиксаций, и в каждой из них распознаётся примерно десять букв справа от точки остановки. Между фиксациями мозг почти ничего не видит — движение размывается в полосу. Удивительно другое: за одну фиксацию читатель успевает понять не только само слово, но и предугадать следующее. Мозг всё время строит гипотезу о том, что появится дальше, и лишь проверяет её глазами. Поэтому чем лучше человек знает тему, тем меньше букв ему нужно видеть. Незнакомое слово мгновенно ломает ритм: глаз возвращается назад, чтобы прочесть его ещё раз. Эти возвраты называют регрессиями, и у взрослого читателя они занимают до четверти всех движений. Скорость чтения растёт не тогда, когда глаз двигается быстрее, а когда мозг перестаёт сомневаться.`,
+    questions:[
+      {q:'Как движется глаз по строке при чтении?', o:['Плавно и непрерывно','Скачками: фиксация, прыжок, снова фиксация','От конца строки к началу','По диагонали сверху вниз'], a:1},
+      {q:'Сколько букв справа от точки остановки успевает распознать зрение?', o:['Около трёх','Около десяти','Около пятидесяти','Всю строку целиком'], a:1},
+      {q:'Что такое регрессии?', o:['Прыжки через строку','Возвраты глаза назад, чтобы перечитать слово','Паузы между абзацами','Движение глаз во сне'], a:1}
+    ]
+  },
+  {
+    id:'alex', title:'Александрийская библиотека', tag:'история',
+    text:`Александрийская библиотека была не просто хранилищем книг. Она принадлежала Мусейону — научному сообществу, где на казённом содержании жили поэты, астрономы, врачи и математики. Библиотекари собирали всё, что попадало в руки: покупали свитки на рынках, брали книги для копирования, а иногда изымали свитки с судов, заходивших в порт, и возвращали уже в копиях. В хранилище, по разным оценкам, находилось от сорока до семисот тысяч свитков. Каталог составил поэт Каллимах: он разделил книги по жанрам и авторам, и этот принцип до сих пор лежит в основе любой библиотечной картотеки. Аристофан Византийский придумал ещё одну нужную вещь — знаки для указания на сомнительные места в текстах. Библиотека погибла не в одну ночь: части её сгорали при пожарах, при осаде Цезаря, позднее в войнах восточных завоевателей. Но главное наследство уцелело. Именно здесь тексты Гомера и Евклида прошли проверку и переписывание, без которой до нас дошли бы только обломки.`,
+    questions:[
+      {q:'Чему принадлежала Александрийская библиотека?', o:['Храму','Мусейону — научному сообществу','Царскому дворцу','Частному купцу'], a:1},
+      {q:'Кто составил её каталог?', o:['Гомер','Евклид','Каллимах','Аристофан Византийский'], a:2},
+      {q:'Что придумал Аристофан Византийский?', o:['Алфавит','Знаки для сомнительных мест в текстах','Первый свиток','Каталог по жанрам'], a:1}
+    ]
+  },
+  {
+    id:'sleep', title:'Зачем мозгу сон', tag:'биология',
+    text:`Сон — это не пауза, а продолжение работы мозга, только в другом режиме. За ночь человек проходит несколько циклов, и в каждом есть быстрая и медленная фазы. В медленном сне мозг проигрывает события дня: те же участки, что работали днём, возбуждаются снова, но уже без внешних сигналов. Так память переезжает из короткого хранилища в долгое. Опыты с крысами показали это буквально: если крыса запомнила маршрут в лабиринте, нужные клетки её гиппокампа разряжаются ночью в том же порядке, в каком она бежала днём. Лишение сна даже на одну ночь заметно снижает способность запоминать новое. Причём важен не только объём сна, но и его качество: рвутся циклы — и материал не успевает закрепиться. Поэтому лучше лечь пораньше, чем учить до трёх ночи: утром, после нормального сна, вспомнится больше, чем выучится на износе. Отсюда простой вывод: повторение перед сном работает лучше повторения после.`,
+    questions:[
+      {q:'Что происходит в медленном сне?', o:['Мозг полностью отключается','Мозг повторяет события дня: те же участки возбуждаются снова','Мозг работает быстрее, чем днём','Сон никак не связан с памятью'], a:1},
+      {q:'Что показали опыты с крысами?', o:['Клетки гиппокампа разряжаются ночью в том же порядке, в каком крыса бежала днём','Крысы запоминают лабиринт только днём','Сон удваивает скорость бега','Крысы не видят снов'], a:0},
+      {q:'Какой совет даёт автор?', o:['Учить до трёх ночи','Лечь пораньше: повторение перед сном работает лучше','Спать днём вместо ночи','Читать перед сном вслух'], a:1}
+    ]
+  }
+];
+
+/* ---------------- dom helpers ---------------- */
+const $ = (s)=>document.querySelector(s);
+const $$ = (s)=>Array.from(document.querySelectorAll(s));
+const esc = (s)=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const fmt = (n)=>Math.round(n).toLocaleString('ru-RU');
+
+/* ---------------- storage ---------------- */
+const KEY='focus_reading_v1';
+function loadHist(){ try{ return JSON.parse(localStorage.getItem(KEY)||'[]'); }catch(e){ return []; } }
+function saveHist(h){ try{ localStorage.setItem(KEY, JSON.stringify(h.slice(-40))); }catch(e){} }
+
+/* ---------------- state ---------------- */
+const cfg = { wpm:400, chunk:1, ramp:false, pivot:true, textId:TEXTS[0].id, ownText:'' };
+const st = {
+  tokens:[], i:0, timer:null, running:false, paused:false,
+  wordsShown:0, workMs:0, lastTs:0, curWpm:400, finished:false, countdown:null
+};
+
+/* ---------------- setup UI ---------------- */
+function renderTexts(){
+  const list = $('#textList');
+  list.innerHTML = '';
+  TEXTS.forEach(t=>{
+    const w = t.text.trim().split(/\s+/).length;
+    const el = document.createElement('div');
+    el.className = 'text-item' + (cfg.textId===t.id?' sel':'');
+    el.dataset.id = t.id;
+    el.innerHTML = `<div class="dot"></div><div><div class="t">${esc(t.title)}</div><div class="m">${w} слов · ${t.questions.length} вопроса</div></div>`;
+    el.onclick = ()=>{
+      cfg.textId = t.id;
+      $$('.text-item').forEach(x=>x.classList.toggle('sel', x.dataset.id===cfg.textId));
+      renderBest();
+    };
+    list.appendChild(el);
+  });
+  const wt = ($('#ownText').value || '').trim();
+  const el = document.createElement('div');
+  el.className = 'text-item' + (cfg.textId==='own' ? ' sel' : '');
+  el.dataset.id = 'own';
+  el.innerHTML = `<div class="dot"></div><div><div class="t">Свой текст</div><div class="m">${wt ? wt.split(/\s+/).length + ' слов · без вопросов' : 'вставь текст в поле ниже и нажми сюда'}</div></div>`;
+  el.onclick = ()=>{
+    const v = ($('#ownText').value || '').trim();
+    if(!v){ $('#ownText').focus(); return; }
+    cfg.ownText = v; cfg.textId = 'own';
+    $$('.text-item').forEach(x=>x.classList.toggle('sel', x.dataset.id==='own'));
+    renderBest();
+  };
+  list.appendChild(el);
+}
+
+function renderWpm(){
+  $('#wpm').value = cfg.wpm;
+  $('#wpmVal').textContent = cfg.wpm;
+}
+
+function renderPresets(){
+  const vals = [300,400,500,650,800,1000,1200,1500];
+  const box = $('#wpmPresets');
+  box.innerHTML='';
+  vals.forEach(v=>{
+    const c = document.createElement('div');
+    c.className='chip' + (cfg.wpm===v?' on':'');
+    c.textContent = v;
+    c.onclick = ()=>{ cfg.wpm = v; renderWpm(); renderPresets(); };
+    box.appendChild(c);
+  });
+}
+
+function renderBest(){
+  const h = loadHist();
+  const cur = nodeText();
+  const list = h.filter(x=>x.textId===cfg.textId);
+  const ok = list.filter(x=>x.pct>=0.67);
+  const best = ok.length ? Math.max.apply(null, ok.map(x=>x.wpmActual)) : null;
+  const box = $('#bestBox');
+  if(!cur.questions) { box.innerHTML = 'Свободный текст — результат не сравнивается с рекордом.'; return; }
+  box.innerHTML = best
+    ? `Твой зачётный рекорд на этом тексте: <b style="color:var(--accent)">${fmt(best)} слов/мин</b>.`
+    : `Зачётных прогонов на этом тексте ещё нет. Порог — 2 из 3 ответов.`;
+}
+
+function nodeText(){
+  if(cfg.textId==='own') return {id:'own', title:'Свой текст', text:($('#ownText').value||cfg.ownText||''), questions:[]};
+  return TEXTS.find(t=>t.id===cfg.textId) || TEXTS[0];
+}
+
+/* ---------------- tokenizing ---------------- */
+const SENT_END = /[.!?…]["»)]?$/;
+const SOFT_END = /[,;:—-]$/;
+
+function orpIndex(w){
+  const n = w.length;
+  if(n<=1) return 0;
+  if(n<=5) return 1;
+  if(n<=9) return 2;
+  if(n<=13) return 3;
+  return 4;
+}
+
+function tokenize(text, chunkMode){
+  const words = text.trim().replace(/\s+/g,' ').split(' ').filter(Boolean);
+  const out = [];
+  if(chunkMode===0){ // phrases
+    let cur = [], curLen = 0;
+    const flush = ()=>{ if(cur.length){ out.push(makeChunk(cur)); cur=[]; curLen=0; } };
+    for(const w of words){
+      const bare = w.replace(/[«»"()]/g,'');
+      const isEnd = SENT_END.test(bare) || SOFT_END.test(bare);
+      if(curLen + w.length > 26 && cur.length) flush();
+      cur.push(w); curLen += w.length + 1;
+      if(isEnd || cur.length>=5) flush();
+    }
+    flush();
+  } else {
+    for(let i=0;i<words.length;i+=chunkMode){
+      out.push(makeChunk(words.slice(i, i+chunkMode)));
+    }
+  }
+  return out;
+}
+
+function makeChunk(words){
+  const last = words[words.length-1];
+  let pause = 1;
+  if(SENT_END.test(last.replace(/[«»"()]/g,''))) pause = 1.5;
+  else if(SOFT_END.test(last.replace(/[«»"()]/g,''))) pause = 1.18;
+  return { words, text: words.join(' '), chars: words.join(' ').length, pause, n: words.length };
+}
+
+/* ---------------- reading engine ---------------- */
+function startReading(){
+  const node = nodeText();
+  if(!node.text || !node.text.trim()){ alert('Нет текста для чтения.'); return; }
+  st.tokens = tokenize(node.text, cfg.chunk);
+  st.i = 0; st.wordsShown = 0; st.workMs = 0; st.paused = false; st.finished = false;
+  st.curWpm = cfg.wpm;
+  show('scr-read');
+  $('#pivotMark').style.display = cfg.pivot ? '' : 'none';
+  $('#hint').style.display = '';
+  renderPos();
+  countdown(3, ()=>{ st.running = true; st.lastTs = performance.now(); tick(); });
+}
+
+function countdown(n, done){
+  const el = $('#countdown');
+  el.style.display='flex';
+  let k = n;
+  el.textContent = k;
+  const iv = setInterval(()=>{
+    k--;
+    if(k<=0){
+      clearInterval(iv); el.style.display='none';
+      el.textContent=''; done();
+    } else { el.textContent = k; }
+  }, 700);
+}
+
+function delayFor(tok){
+  let d = (60000 / st.curWpm) * tok.n * tok.pause;
+  if(tok.n===1 && tok.chars>12) d *= 1.12;
+  return Math.max(45, d);
+}
+
+function tick(){
+  if(st.paused || st.finished) return;
+  if(st.i >= st.tokens.length){ finish(); return; }
+  const tok = st.tokens[st.i];
+  // ramp
+  st.curWpm = cfg.wpm + (cfg.ramp ? Math.floor(st.wordsShown/20)*25 : 0);
+  $('#curSpeed').textContent = st.curWpm;
+  renderToken(tok);
+  renderPos();
+  const d = delayFor(tok);
+  st.timer = setTimeout(()=>{
+    if(st.paused || st.finished) return;
+    st.workMs += d;
+    st.wordsShown += tok.n;
+    st.i++;
+    tick();
+  }, d);
+}
+
+function renderToken(tok){
+  const stage = $('#stage');
+  stage.className = '';
+  if(cfg.chunk===1 && cfg.pivot && tok.n===1){
+    const w = tok.words[0];
+    const p = orpIndex(w);
+    stage.innerHTML = `<span class="l">${esc(w.slice(0,p))}</span><span class="r">${esc(w.slice(p))}</span>`;
+  } else {
+    stage.innerHTML = `<span class="whole">${esc(tok.text)}</span>`;
+    if(tok.chars>44) stage.classList.add('sz4');
+    else if(tok.chars>30) stage.classList.add('sz3');
+    else if(tok.chars>16) stage.classList.add('sz2');
+  }
+}
+
+function renderPos(){
+  const total = st.tokens.reduce((a,t)=>a+t.n,0);
+  $('#pos').textContent = `${Math.min(st.wordsShown+1,total)} / ${total}`;
+  const pct = total ? (st.wordsShown/total*100) : 0;
+  $('#barFill').style.width = pct.toFixed(1)+'%';
+}
+
+function togglePause(){
+  if(!st.running || st.finished) return;
+  if(st.paused){
+    st.paused = false; $('#hint').style.display='';
+    tick();
+  } else {
+    st.paused = true;
+    clearTimeout(st.timer);
+    $('#hint').style.display=''; $('#hint').textContent = 'пауза · тап / пробел — продолжить';
+  }
+}
+
+function abortReading(){
+  if(st.timer) clearTimeout(st.timer);
+  st.paused = true; st.running = false; st.finished = true;
+  $('#hint').style.display = '';
+  $('#hint').textContent = 'тап / пробел — пауза · Esc — выйти';
+  show('scr-setup');
+  renderBest();
+}
+
+function finish(){
+  if(st.finished) return;
+  st.finished = true; st.running = false;
+  clearTimeout(st.timer);
+  const totalWords = st.tokens.reduce((a,t)=>a+t.n,0);
+  st.wordsShown = totalWords;
+  const minutes = st.workMs/60000;
+  const actual = minutes>0 ? totalWords/minutes : cfg.wpm;
+  const node = nodeText();
+
+  if(node.questions && node.questions.length){
+    show('scr-quiz');
+    buildQuiz(node, actual, totalWords);
+  } else {
+    showResult({ actual, totalWords, correct:null, total:0, node });
+  }
+}
+
+/* ---------------- quiz ---------------- */
+let quizCtx = null;
+
+function buildQuiz(node, actual, totalWords){
+  quizCtx = { node, actual, totalWords, answers:new Array(node.questions.length).fill(-1) };
+  const box = $('#quizBox');
+  box.innerHTML = '';
+  node.questions.forEach((q, qi)=>{
+    const card = document.createElement('div');
+    card.className='q';
+    let html = `<div class="qt">${qi+1}. ${esc(q.q)}</div>`;
+    q.o.forEach((opt, oi)=>{
+      html += `<label class="opt" data-q="${qi}" data-o="${oi}"><input type="radio" name="q${qi}" value="${oi}"><span>${esc(opt)}</span></label>`;
+    });
+    card.innerHTML = html;
+    box.appendChild(card);
+  });
+  box.scrollTop = 0;
+  $$('#quizBox input[type=radio]').forEach(r=>{
+    r.onchange = ()=>{
+      const qi = +r.name.slice(1);
+      quizCtx.answers[qi] = +r.value;
+      $('#checkBtn').disabled = quizCtx.answers.some(a=>a<0);
+    };
+  });
+  $('#checkBtn').disabled = true;
+}
+
+function checkQuiz(){
+  if(!quizCtx) return;
+  let correct = 0;
+  const qs = quizCtx.node.questions;
+  qs.forEach((q, qi)=>{
+    const chosen = quizCtx.answers[qi];
+    if(chosen===q.a) correct++;
+    $$(`.opt[data-q="${qi}"]`).forEach(l=>{
+      const oi = +l.dataset.o;
+      l.querySelector('input').disabled = true;
+      l.style.cursor='default';
+      if(oi===q.a) l.classList.add('right');
+      else if(oi===chosen) l.classList.add('wrong');
+    });
+  });
+  // brief pause so the user sees the marks
+  $('#checkBtn').disabled = true;
+  $('#checkBtn').textContent = 'Смотрю…';
+  setTimeout(()=>{
+    $('#checkBtn').textContent = 'Проверить';
+    showResult({
+      actual: quizCtx.actual, totalWords: quizCtx.totalWords,
+      correct, total: qs.length, node: quizCtx.node
+    });
+  }, 1400);
+}
+
+/* ---------------- result ---------------- */
+function showResult(r){
+  const pct = r.total ? r.correct/r.total : null;
+  const h = loadHist();
+  const rec = {
+    ts: Date.now(), textId: r.node.id, wpmSet: cfg.wpm, wpmActual: Math.round(r.actual),
+    words: r.totalWords, correct: r.correct, total: r.total,
+    pct: pct===null?1:pct, chunk: cfg.chunk, ramp: cfg.ramp
+  };
+  h.push(rec); saveHist(h);
+
+  $('#resTitle').textContent = r.node.title;
+  $('#resWpm').textContent = fmt(r.actual) + ' сл/мин';
+  $('#resPct').textContent = pct===null ? '—' : Math.round(pct*100) + '%';
+  const v = $('#resVerdict');
+  if(pct===null){
+    v.className='verdict ok';
+    var secs = r.totalWords / Math.max(1, r.actual) * 60;
+    var tstr = secs >= 60 ? (secs/60).toFixed(1) + ' мин' : Math.round(secs) + ' с';
+    v.innerHTML = `Дочитано: <b>${r.totalWords} слов</b> за ${tstr}. Понимание здесь проверяешь сам: перескажи главное вслух двумя фразами — если не выходит, снизь скорость.`;
+  } else if(pct>=0.67){
+    v.className='verdict ok';
+    v.innerHTML = `<b>Скорость засчитана.</b> Ответов верно ${r.correct} из ${r.total}. Это и есть чтение, а не просто мелькание.`;
+  } else {
+    v.className='verdict no';
+    v.innerHTML = `<b>Пока не засчитано.</b> Верно ${r.correct} из ${r.total} — понимание просело. Снизь скорость на 100–150 слов/мин или включи подачу «1 слово», пока картинка не станет полной.`;
+  }
+
+  // history list
+  const rows = h.slice(-8).reverse();
+  $('#resHist').innerHTML = rows.map(x=>{
+    const d = new Date(x.ts);
+    const dd = `${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}`;
+    const p = x.total ? `${x.correct}/${x.total}` : '—';
+    const mark = (x.total && x.pct<0.67) ? ' · не зачтено' : '';
+    return `${dd} · ${fmt(x.wpmActual)} сл/мин · ${p}${mark}`;
+  }).join('<br>');
+
+  show('scr-result');
+}
+
+/* ---------------- navigation ---------------- */
+function show(id){
+  $$('.screen').forEach(s=>s.classList.toggle('on', s.id===id));
+}
+
+/* ---------------- events ---------------- */
+$('#startBtn').onclick = ()=>{
+  cfg.ownText = $('#ownText').value.trim();
+  startReading();
+};
+$('#ownText').oninput = ()=>{ renderTexts(); };
+
+$('#wpm').oninput = (e)=>{ cfg.wpm = +e.target.value; renderWpm(); renderPresets(); };
+
+$$('#chunkChips .chip').forEach(c=>{
+  c.onclick = ()=>{
+    cfg.chunk = +c.dataset.chunk;
+    $$('#chunkChips .chip').forEach(x=>x.classList.toggle('on', x===c));
+    cfg.pivot = (cfg.chunk===1) ? $('#pivot').checked : false;
+  };
+});
+
+$('#ramp').onchange = (e)=>{ cfg.ramp = e.target.checked; };
+$('#pivot').onchange = (e)=>{ cfg.pivot = e.target.checked; if(cfg.chunk!==1) e.target.checked=false; };
+
+$('#stageWrap').onclick = ()=>{ togglePause(); };
+
+$('#checkBtn').onclick = ()=>{ checkQuiz(); };
+
+$('#againBtn').onclick = ()=>{ startReading(); };
+$('#homeBtn').onclick = ()=>{ show('scr-setup'); renderBest(); };
+
+document.addEventListener('keydown', (e)=>{
+  if(e.code==='Space' && $('#scr-read').classList.contains('on')){
+    e.preventDefault(); togglePause();
+  }
+  if(e.key==='Escape' && $('#scr-read').classList.contains('on')){
+    abortReading();
+  }
+});
+
+/* ---------------- init ---------------- */
+renderTexts();
+renderWpm();
+renderPresets();
+renderBest();
+
+// expose for testing
+window.__focusReading = { cfg, st, startReading, finish, TEXTS };
+})();
+</script>
+</body>
+</html>
